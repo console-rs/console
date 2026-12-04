@@ -1,2 +1,5 @@
+[resolver]
+incompatible-rust-versions = "fallback"
+
 [target.wasm32-wasip1]
 runner = ["./scripts/wasmtime-wrapper.sh"]
