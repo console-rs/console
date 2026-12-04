@@ -11,22 +11,28 @@ use std::os::windows::io::AsRawHandle;
 
 use encode_unicode::error::Utf16TupleError;
 use encode_unicode::CharExt;
-use windows_sys::Win32::Foundation::{HANDLE, INVALID_HANDLE_VALUE, MAX_PATH};
-use windows_sys::Win32::Storage::FileSystem::{FileNameInfo, GetFileInformationByHandleEx};
-use windows_sys::Win32::System::Console::CONSOLE_MODE;
-use windows_sys::Win32::System::Console::{
-    FillConsoleOutputAttribute, FillConsoleOutputCharacterA, GetConsoleCursorInfo, GetConsoleMode,
-    GetConsoleScreenBufferInfo, GetNumberOfConsoleInputEvents, GetStdHandle, ReadConsoleInputW,
-    SetConsoleCursorInfo, SetConsoleCursorPosition, SetConsoleMode, SetConsoleTitleW,
-    CONSOLE_CURSOR_INFO, CONSOLE_SCREEN_BUFFER_INFO, COORD, ENABLE_PROCESSED_INPUT,
-    ENABLE_VIRTUAL_TERMINAL_PROCESSING, INPUT_RECORD, INPUT_RECORD_0, KEY_EVENT, KEY_EVENT_RECORD,
-    STD_ERROR_HANDLE, STD_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
-};
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY;
 
+use self::bindings::{
+    FileNameInfo, FillConsoleOutputAttribute, FillConsoleOutputCharacterA, GetConsoleCursorInfo,
+    GetConsoleMode, GetConsoleScreenBufferInfo, GetFileInformationByHandleEx,
+    GetNumberOfConsoleInputEvents, GetStdHandle, ReadConsoleInputW, SetConsoleCursorInfo,
+    SetConsoleCursorPosition, SetConsoleMode, SetConsoleTitleW, CONSOLE_CURSOR_INFO,
+    CONSOLE_SCREEN_BUFFER_INFO, COORD, DWORD, ENABLE_PROCESSED_INPUT,
+    ENABLE_VIRTUAL_TERMINAL_PROCESSING, HANDLE, INPUT_RECORD, INPUT_RECORD_0, INVALID_HANDLE_VALUE,
+    KEY_EVENT, KEY_EVENT_RECORD, MAX_PATH, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
+    WORD,
+};
 use crate::kb::Key;
 use crate::term::{Term, TermTarget};
 use crate::{common_term, is_dumb};
+
+#[allow(
+    dead_code,
+    nonstandard_style,
+    unreachable_pub,
+    clippy::upper_case_acronyms
+)]
+pub(crate) mod bindings;
 
 #[cfg(feature = "windows-console-colors")]
 mod colors;
@@ -88,7 +94,7 @@ pub(crate) fn is_a_true_color_terminal(out: &Term) -> bool {
 }
 
 /// Enables or disables the `mode` flag on the given `HANDLE` and yields the previous mode.
-fn set_console_mode(handle: HANDLE, mode: CONSOLE_MODE, enable: bool) -> Option<CONSOLE_MODE> {
+fn set_console_mode(handle: HANDLE, mode: DWORD, enable: bool) -> Option<DWORD> {
     unsafe {
         let mut dw_mode = 0;
         if GetConsoleMode(handle, &mut dw_mode) == 0 {
@@ -110,11 +116,11 @@ fn set_console_mode(handle: HANDLE, mode: CONSOLE_MODE, enable: bool) -> Option<
 
 struct ConsoleModeGuard {
     handle: HANDLE,
-    restore_mode: CONSOLE_MODE,
+    restore_mode: DWORD,
 }
 
 impl ConsoleModeGuard {
-    fn set(handle: HANDLE, mode: CONSOLE_MODE, enable: bool) -> Option<Self> {
+    fn set(handle: HANDLE, mode: DWORD, enable: bool) -> Option<Self> {
         Some(ConsoleModeGuard {
             handle,
             restore_mode: set_console_mode(handle, mode, enable)?,
@@ -133,13 +139,13 @@ impl Drop for ConsoleModeGuard {
 fn enable_ansi_on(out: &Term) -> bool {
     set_console_mode(
         out.as_raw_handle(),
-        ENABLE_VIRTUAL_TERMINAL_PROCESSING,
+        ENABLE_VIRTUAL_TERMINAL_PROCESSING as DWORD,
         true,
     )
     .is_some()
 }
 
-unsafe fn console_on_any(fds: &[STD_HANDLE]) -> bool {
+unsafe fn console_on_any(fds: &[DWORD]) -> bool {
     for &fd in fds {
         let mut out = 0;
         let handle = GetStdHandle(fd);
@@ -151,11 +157,11 @@ unsafe fn console_on_any(fds: &[STD_HANDLE]) -> bool {
 }
 
 pub(crate) fn terminal_size(out: &Term) -> Option<(u16, u16)> {
-    use windows_sys::Win32::System::Console::SMALL_RECT;
+    use self::bindings::SMALL_RECT;
 
-    // convert between windows_sys::Win32::Foundation::HANDLE and std::os::windows::raw::HANDLE
+    // convert between bindings::HANDLE and std::os::windows::raw::HANDLE
     let handle = out.as_raw_handle();
-    let hand = handle as windows_sys::Win32::Foundation::HANDLE;
+    let hand = handle as HANDLE;
 
     if hand == INVALID_HANDLE_VALUE {
         return None;
@@ -374,23 +380,21 @@ fn get_console_cursor_info(hand: HANDLE) -> Option<(HANDLE, CONSOLE_CURSOR_INFO)
     }
 }
 
-pub(crate) fn key_from_key_code(code: VIRTUAL_KEY) -> Key {
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse;
-
-    match code {
-        KeyboardAndMouse::VK_LEFT => Key::ArrowLeft,
-        KeyboardAndMouse::VK_RIGHT => Key::ArrowRight,
-        KeyboardAndMouse::VK_UP => Key::ArrowUp,
-        KeyboardAndMouse::VK_DOWN => Key::ArrowDown,
-        KeyboardAndMouse::VK_RETURN => Key::Enter,
-        KeyboardAndMouse::VK_ESCAPE => Key::Escape,
-        KeyboardAndMouse::VK_BACK => Key::Backspace,
-        KeyboardAndMouse::VK_TAB => Key::Tab,
-        KeyboardAndMouse::VK_HOME => Key::Home,
-        KeyboardAndMouse::VK_END => Key::End,
-        KeyboardAndMouse::VK_DELETE => Key::Del,
-        KeyboardAndMouse::VK_SHIFT => Key::Shift,
-        KeyboardAndMouse::VK_MENU => Key::Alt,
+pub(crate) fn key_from_key_code(code: WORD) -> Key {
+    match code as i32 {
+        bindings::VK_LEFT => Key::ArrowLeft,
+        bindings::VK_RIGHT => Key::ArrowRight,
+        bindings::VK_UP => Key::ArrowUp,
+        bindings::VK_DOWN => Key::ArrowDown,
+        bindings::VK_RETURN => Key::Enter,
+        bindings::VK_ESCAPE => Key::Escape,
+        bindings::VK_BACK => Key::Backspace,
+        bindings::VK_TAB => Key::Tab,
+        bindings::VK_HOME => Key::Home,
+        bindings::VK_END => Key::End,
+        bindings::VK_DELETE => Key::Del,
+        bindings::VK_SHIFT => Key::Shift,
+        bindings::VK_MENU => Key::Alt,
         _ => Key::Unknown,
     }
 }
@@ -420,7 +424,7 @@ pub(crate) fn read_single_key(ctrlc_key: bool) -> io::Result<Key> {
         let _guard = ctrlc_key.then(|| {
             ConsoleModeGuard::set(
                 unsafe { GetStdHandle(STD_INPUT_HANDLE) },
-                ENABLE_PROCESSED_INPUT,
+                ENABLE_PROCESSED_INPUT as DWORD,
                 false,
             )
         });
@@ -569,14 +573,14 @@ pub(crate) fn msys_tty_on(term: &Term) -> bool {
             let mut out = MaybeUninit::uninit();
             let res = GetConsoleMode(handle as HANDLE, out.as_mut_ptr());
             if res != 0 // If res is true then out was initialized.
-                && (out.assume_init() & ENABLE_VIRTUAL_TERMINAL_PROCESSING)
-                    == ENABLE_VIRTUAL_TERMINAL_PROCESSING
+                && (out.assume_init() & ENABLE_VIRTUAL_TERMINAL_PROCESSING as DWORD)
+                    == ENABLE_VIRTUAL_TERMINAL_PROCESSING as DWORD
             {
                 return true;
             }
         }
 
-        /// Mirrors windows_sys::Win32::Storage::FileSystem::FILE_NAME_INFO, giving
+        /// Mirrors the Win32 FILE_NAME_INFO struct, giving
         /// it a fixed length that we can stack allocate
         #[repr(C)]
         #[allow(non_snake_case)]

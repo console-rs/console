@@ -32,15 +32,7 @@ unicode-width = { version = "0.2", optional = true }
 
 [target.'cfg(windows)'.dependencies]
 encode_unicode = "1"
-
-[target.'cfg(windows)'.dependencies.windows-sys]
-version = "0.61"
-features = [
-    "Win32_Foundation",
-    "Win32_System_Console",
-    "Win32_Storage_FileSystem",
-    "Win32_UI_Input_KeyboardAndMouse",
-]
+windows-link = "0.2"
 
 [dev-dependencies]
 # Pick a setup for proptest that works with wasi
@@ -50,6 +42,10 @@ proptest = { version = "1.0.0", default-features = false, features = [
     "break-dead-code",
 ] }
 regex = "1.4.2"
+
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+similar-asserts = "1.7"
+windows-bindgen = "0.101"
 
 [[example]]
 name = "colors"

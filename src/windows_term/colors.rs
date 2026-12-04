@@ -4,18 +4,16 @@ use core::str::{from_utf8, Bytes};
 use std::io;
 use std::os::windows::io::AsRawHandle;
 
-use windows_sys::Win32::Foundation::HANDLE;
-use windows_sys::Win32::System::Console::{
+use super::bindings::{
     GetConsoleScreenBufferInfo, SetConsoleTextAttribute, CONSOLE_SCREEN_BUFFER_INFO,
-    FOREGROUND_BLUE as FG_BLUE, FOREGROUND_GREEN as FG_GREEN, FOREGROUND_INTENSITY as FG_INTENSITY,
-    FOREGROUND_RED as FG_RED,
+    FOREGROUND_BLUE, FOREGROUND_GREEN, FOREGROUND_INTENSITY, FOREGROUND_RED, HANDLE, WORD,
 };
-
 use crate::Term;
 
-#[allow(clippy::upper_case_acronyms)]
-type WORD = u16;
-
+const FG_BLUE: WORD = FOREGROUND_BLUE as WORD;
+const FG_GREEN: WORD = FOREGROUND_GREEN as WORD;
+const FG_RED: WORD = FOREGROUND_RED as WORD;
+const FG_INTENSITY: WORD = FOREGROUND_INTENSITY as WORD;
 const FG_CYAN: WORD = FG_BLUE | FG_GREEN;
 const FG_MAGENTA: WORD = FG_BLUE | FG_RED;
 const FG_YELLOW: WORD = FG_GREEN | FG_RED;
