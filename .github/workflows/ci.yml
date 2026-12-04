@@ -19,6 +19,13 @@ jobs:
             rust: 1.71.0
     runs-on: ${{ matrix.os }}
     steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Generate lockfile
+        env:
+          # Prefer compatible dependencies.
+          CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback
+        run: cargo generate-lockfile
       - name: Install rust
         uses: actions-rs/toolchain@v1
         with:
@@ -26,8 +33,6 @@ jobs:
           toolchain: ${{ matrix.rust }}
           target: ${{ matrix.target }}
           override: true
-      - name: Checkout
-        uses: actions/checkout@v7
       - name: Check
         env:
           CARGO_BUILD_TARGET: ${{ matrix.target }}
