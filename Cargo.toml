@@ -5,7 +5,6 @@ version = "0.16.7"
 keywords = ["cli", "terminal", "colors", "console", "ansi"]
 license = "MIT"
 edition = "2021"
-homepage = "https://github.com/console-rs/console"
 repository = "https://github.com/console-rs/console"
 documentation = "https://docs.rs/console"
 readme = "README.md"
