@@ -427,7 +427,7 @@ mod tests {
             Regex::new(concat!(
                 r"(?s)(?:",
                 r"\x1b\].*?(?:\x07|\x9c|\x1b\\|\z)|",
-                r"\x1bP(?:[^\x1b\x9c]|\x1b\x1b|\x1b[^\x1b\\])*?(?:\x9c|\x1b\\|\x1b\z|\z)|",
+                r"\x1bP(?:[^\x1b\x9c]|\x1b\x1b|\x1b[^\x1b\\\x9c])*?(?:\x1b?\x9c|\x1b\\|\x1b\z|\z)|",
                 r"[\x1b\x9b]([()][012AB]|[\[()#;:?]*(?:[0-9]{1,4}(?:[;:][0-9]{0,4})*)?",
                 r"[0-9@-Z`-~=><])",
                 r")",
@@ -449,6 +449,14 @@ mod tests {
             let new_matches: Vec<_> = Matches::new(&s).collect();
             assert_eq!(old_matches, new_matches);
         }
+    }
+
+    #[test]
+    fn dfa_matches_regex_on_dcs_escape_before_st() {
+        let s = "\x1bP\x1b\u{9c}a";
+        let old_matches: Vec<_> = strip_ansi_re().find_iter(s).collect();
+        let new_matches: Vec<_> = Matches::new(s).collect();
+        assert_eq!(old_matches, new_matches);
     }
 
     #[test]
