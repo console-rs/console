@@ -4,7 +4,7 @@ use std::io;
 use std::thread;
 use std::time::Duration;
 
-use console::{style, Term};
+use console::{Term, style};
 
 fn write_chars() -> io::Result<()> {
     let term = Term::stdout();

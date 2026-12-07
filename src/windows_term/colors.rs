@@ -1,12 +1,12 @@
 use crate::ansi::AnsiCodeIterator;
 use core::mem;
-use core::str::{from_utf8, Bytes};
+use core::str::{Bytes, from_utf8};
 use std::io;
 use std::os::windows::io::AsRawHandle;
 
 use super::bindings::{
-    GetConsoleScreenBufferInfo, SetConsoleTextAttribute, CONSOLE_SCREEN_BUFFER_INFO,
-    FOREGROUND_BLUE, FOREGROUND_GREEN, FOREGROUND_INTENSITY, FOREGROUND_RED, HANDLE, WORD,
+    CONSOLE_SCREEN_BUFFER_INFO, FOREGROUND_BLUE, FOREGROUND_GREEN, FOREGROUND_INTENSITY,
+    FOREGROUND_RED, GetConsoleScreenBufferInfo, HANDLE, SetConsoleTextAttribute, WORD,
 };
 use crate::Term;
 

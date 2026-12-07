@@ -9,18 +9,17 @@ use std::os::raw::c_void;
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::io::AsRawHandle;
 
-use encode_unicode::error::Utf16TupleError;
 use encode_unicode::CharExt;
+use encode_unicode::error::Utf16TupleError;
 
 use self::bindings::{
-    FileNameInfo, FillConsoleOutputAttribute, FillConsoleOutputCharacterA, GetConsoleCursorInfo,
-    GetConsoleMode, GetConsoleScreenBufferInfo, GetFileInformationByHandleEx,
-    GetNumberOfConsoleInputEvents, GetStdHandle, ReadConsoleInputW, SetConsoleCursorInfo,
-    SetConsoleCursorPosition, SetConsoleMode, SetConsoleTitleW, CONSOLE_CURSOR_INFO,
-    CONSOLE_SCREEN_BUFFER_INFO, COORD, DWORD, ENABLE_PROCESSED_INPUT,
-    ENABLE_VIRTUAL_TERMINAL_PROCESSING, HANDLE, INPUT_RECORD, INPUT_RECORD_0, INVALID_HANDLE_VALUE,
-    KEY_EVENT, KEY_EVENT_RECORD, MAX_PATH, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
-    WORD,
+    CONSOLE_CURSOR_INFO, CONSOLE_SCREEN_BUFFER_INFO, COORD, DWORD, ENABLE_PROCESSED_INPUT,
+    ENABLE_VIRTUAL_TERMINAL_PROCESSING, FileNameInfo, FillConsoleOutputAttribute,
+    FillConsoleOutputCharacterA, GetConsoleCursorInfo, GetConsoleMode, GetConsoleScreenBufferInfo,
+    GetFileInformationByHandleEx, GetNumberOfConsoleInputEvents, GetStdHandle, HANDLE,
+    INPUT_RECORD, INPUT_RECORD_0, INVALID_HANDLE_VALUE, KEY_EVENT, KEY_EVENT_RECORD, MAX_PATH,
+    ReadConsoleInputW, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, SetConsoleCursorInfo,
+    SetConsoleCursorPosition, SetConsoleMode, SetConsoleTitleW, WORD,
 };
 use crate::kb::Key;
 use crate::term::{Term, TermTarget};
@@ -148,8 +147,8 @@ fn enable_ansi_on(out: &Term) -> bool {
 unsafe fn console_on_any(fds: &[DWORD]) -> bool {
     for &fd in fds {
         let mut out = 0;
-        let handle = GetStdHandle(fd);
-        if GetConsoleMode(handle, &mut out) != 0 {
+        let handle = unsafe { GetStdHandle(fd) };
+        if unsafe { GetConsoleMode(handle, &mut out) } != 0 {
             return true;
         }
     }
