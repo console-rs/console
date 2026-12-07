@@ -535,8 +535,7 @@ fn read_key_event() -> io::Result<KEY_EVENT_RECORD> {
             return Err(io::Error::last_os_error());
         }
         if events_read == 0 {
-            return Err(io::Error::new(
-                io::ErrorKind::Other,
+            return Err(io::Error::other(
                 "ReadConsoleInput returned no events, instead of waiting for an event",
             ));
         }
