@@ -31,7 +31,7 @@ unicode-width = { version = "0.2", optional = true }
 
 [target.'cfg(windows)'.dependencies]
 encode_unicode = "1"
-windows-link = "0.2"
+windows-link = "0.101"
 
 [dev-dependencies]
 # Pick a setup for proptest that works with wasi
@@ -44,7 +44,7 @@ regex = "1.4.2"
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 similar-asserts = "1.7"
-windows-bindgen = "0.101"
+windows-bindgen = "0.103"
 
 [[example]]
 name = "colors"
