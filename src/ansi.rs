@@ -277,10 +277,10 @@ fn find_ansi_code_exclusive(it: &mut Peekable<CharIndices>) -> Option<(usize, us
                 it.next();
                 match it.peek() {
                     Some((_, OscSequence::START)) => {
-                        return Some((start, consume_end_exclusive::<OscSequence>(it, start)))
+                        return Some((start, consume_end_exclusive::<OscSequence>(it, start)));
                     }
                     Some((_, DcsSequence::START)) => {
-                        return Some((start, consume_end_exclusive::<DcsSequence>(it, start)))
+                        return Some((start, consume_end_exclusive::<DcsSequence>(it, start)));
                     }
                     _ => {
                         if let Some(end) = find_dfa_end_exclusive_after_entry(it) {

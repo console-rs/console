@@ -1,5 +1,5 @@
-use console::{strip_ansi_codes, AnsiCodeIterator};
-use criterion::{black_box, criterion_group, criterion_main, Criterion, Throughput};
+use console::{AnsiCodeIterator, strip_ansi_codes};
+use criterion::{Criterion, Throughput, black_box, criterion_group, criterion_main};
 
 use std::{fs, path::Path};
 

@@ -2,7 +2,7 @@ use std::io::{self, Write};
 use std::thread;
 use std::time::Duration;
 
-use console::{style, Term};
+use console::{Term, style};
 
 fn do_stuff() -> io::Result<()> {
     let term = Term::stdout();

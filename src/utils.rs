@@ -7,7 +7,7 @@ use std::env;
 
 use std::sync::OnceLock;
 
-use crate::term::{wants_emoji, Term};
+use crate::term::{Term, wants_emoji};
 
 #[cfg(feature = "ansi-parsing")]
 use crate::ansi::AnsiCodeIterator;
