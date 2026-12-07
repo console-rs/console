@@ -44,7 +44,7 @@ proptest = { version = "1.0.0", default-features = false, features = [
 regex = "1.4.2"
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
-similar-asserts = "1.7"
+similar-asserts = "2.0"
 windows-bindgen = "0.101"
 
 [[example]]
