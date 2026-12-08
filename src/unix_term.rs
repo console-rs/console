@@ -27,7 +27,7 @@ pub(crate) fn is_a_color_terminal(out: &Term) -> bool {
         return false;
     }
 
-    if env::var("NO_COLOR").is_ok() {
+    if no_color() {
         return false;
     }
 
