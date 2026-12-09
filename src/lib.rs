@@ -125,5 +125,8 @@ mod windows_term;
 mod ansi;
 
 fn no_color() -> bool {
-    env::var_os("NO_COLOR").is_some()
+    match env::var_os("NO_COLOR") {
+        Some(val) if !val.is_empty() => true,
+        _ => false,
+    }
 }
