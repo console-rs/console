@@ -23,7 +23,7 @@ use self::bindings::{
 };
 use crate::kb::Key;
 use crate::term::{Term, TermTarget};
-use crate::{common_term, is_dumb};
+use crate::{common_term, is_dumb, no_color};
 
 #[allow(
     dead_code,
@@ -68,7 +68,7 @@ pub(crate) fn is_a_color_terminal(out: &Term) -> bool {
     if !is_a_terminal(out) {
         return false;
     }
-    if env::var("NO_COLOR").is_ok() {
+    if no_color() {
         return false;
     }
     if msys_tty_on(out) {

@@ -11,6 +11,7 @@ use std::sync::OnceLock;
 
 use crate::is_dumb;
 use crate::kb::Key;
+use crate::no_color;
 use crate::term::Term;
 
 pub(crate) use crate::common_term::*;
@@ -27,7 +28,7 @@ pub(crate) fn is_a_color_terminal(out: &Term) -> bool {
         return false;
     }
 
-    if env::var("NO_COLOR").is_ok() {
+    if no_color() {
         return false;
     }
 

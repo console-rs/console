@@ -85,6 +85,8 @@
 #[cfg(feature = "alloc")]
 extern crate alloc;
 
+use std::env;
+
 #[cfg(feature = "alloc")]
 pub use crate::kb::Key;
 #[cfg(feature = "std")]
@@ -121,3 +123,7 @@ mod windows_term;
 
 #[cfg(feature = "ansi-parsing")]
 mod ansi;
+
+fn no_color() -> bool {
+    env::var("NO_COLOR").is_ok()
+}
