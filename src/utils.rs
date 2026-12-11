@@ -914,13 +914,20 @@ pub(crate) fn char_width(c: char) -> usize {
 /// trailing zero-width characters (e.g. combining marks), and a
 /// `U+200D ZERO WIDTH JOINER` keeps the character that follows it in the same
 /// cluster, so joined sequences such as the family emoji are never split
-/// apart.
+/// apart. With Unicode widths enabled, a pair of regional indicators also
+/// stays together as a flag.
 fn cut_index(s: &str, budget: usize) -> usize {
     let mut columns = 0;
     let mut cluster_start = 0;
     let mut joins_next = false;
+    let mut unpaired_indicator = false;
     for (index, c) in s.char_indices() {
-        let keeps_cluster = index == cluster_start || joins_next || char_width(c) == 0;
+        let indicator = cfg!(feature = "unicode-width") && matches!(c, '\u{1f1e6}'..='\u{1f1ff}');
+        let keeps_cluster = index == cluster_start
+            || joins_next
+            || char_width(c) == 0
+            || (indicator && unpaired_indicator);
+        unpaired_indicator = indicator && !unpaired_indicator;
         joins_next = c == '\u{200d}';
         if keeps_cluster {
             continue;
@@ -1153,6 +1160,28 @@ mod tests {
         assert_eq!(
             &truncate_str("\x1b[31me\u{301}xy\x1b[0m", 1, ""),
             "\x1b[31me\u{301}\x1b[0m"
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "unicode-width")]
+    fn test_truncate_str_regional_indicator_pairs() {
+        let flags = "🇮🇳🇯🇵X";
+        assert_eq!(measure_text_width(flags), 5);
+        assert_eq!(&truncate_str(flags, 1, ""), "");
+        assert_eq!(&truncate_str(flags, 2, ""), "🇮🇳");
+        assert_eq!(&truncate_str(flags, 3, ""), "🇮🇳");
+        assert_eq!(&truncate_str(flags, 4, ""), "🇮🇳🇯🇵");
+        assert_eq!(&truncate_str(flags, 4, "…"), "🇮🇳…");
+        assert_eq!(&truncate_str("🇮X", 1, ""), "🇮");
+    }
+
+    #[test]
+    #[cfg(all(feature = "unicode-width", feature = "ansi-parsing"))]
+    fn test_truncate_str_styled_flag() {
+        assert_eq!(
+            &truncate_str("\x1b[31m🇮🇳X\x1b[0m", 1, ""),
+            "\x1b[31m\x1b[0m"
         );
     }
 
