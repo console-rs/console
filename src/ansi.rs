@@ -151,6 +151,7 @@ enum State {
     S9,
     S10,
     S11,
+    S12,
     Trap,
 }
 
@@ -212,8 +213,24 @@ impl State {
                 Self::S10 => Self::S5,
                 _ => Self::Trap,
             },
-            '@'..='Z' | '`'..='~' | '=' | '>' | '<' => match self {
+            // CSI intermediate bytes (0x20..=0x2f, other than the `(`, `)` and `#` handled
+            // above), e.g. the space in the cursor style sequence `ESC [ 2 SP q`.
+            ' '..='"' | '$'..='\'' | '*'..='/' => match self {
                 Self::S1
+                | Self::S2
+                | Self::S4
+                | Self::S5
+                | Self::S6
+                | Self::S7
+                | Self::S8
+                | Self::S10
+                | Self::S12 => Self::S12,
+                _ => Self::Trap,
+            },
+            '@'..='Z' | '`'..='~' | '=' | '>' | '<' => match self {
+                Self::S12 if matches!(c, '=' | '>' | '<') => Self::Trap,
+                Self::S1
+                | Self::S12
                 | Self::S2
                 | Self::S4
                 | Self::S5
@@ -429,7 +446,7 @@ mod tests {
                 r"\x1b\].*?(?:\x07|\x9c|\x1b\\|\z)|",
                 r"\x1bP(?:[^\x1b\x9c]|\x1b\x1b|\x1b[^\x1b\\\x9c])*?(?:\x1b?\x9c|\x1b\\|\x1b\z|\z)|",
                 r"[\x1b\x9b]([()][012AB]|[\[()#;:?]*(?:[0-9]{1,4}(?:[;:][0-9]{0,4})*)?",
-                r"[0-9@-Z`-~=><])",
+                r"(?:[ -\x22$-'*-/]+[@-Z`-~]|[0-9@-Z`-~=><]))",
                 r")",
             ))
             .unwrap()
@@ -590,6 +607,18 @@ mod tests {
         let s = "a\x1b[sb\x1b[uc\x1b[5Sd\x1b[2Xe\x1b[1;5~f";
         assert_eq!(strip_ansi_codes(s).as_ref(), "abcdef");
         assert_eq!(crate::measure_text_width(s), 6);
+    }
+
+    #[test]
+    fn strip_csi_with_intermediate_bytes() {
+        // Cursor style (DECSCUSR), soft terminal reset (DECSTR) and a sequence with several
+        // intermediate bytes: the intermediate bytes 0x20..=0x2f sit between the parameters and
+        // the final byte of a CSI sequence.
+        let s = "a\x1b[2 qb\x1b[!pc\x1b[1;2$yd\x1b[?1$pe\x1b[0 @f";
+        assert_eq!(strip_ansi_codes(s).as_ref(), "abcdef");
+        assert_eq!(crate::measure_text_width(s), 6);
+        let matches: Vec<_> = Matches::new("\x1b[2 q").map(|m| m.as_str()).collect();
+        assert_eq!(&["\x1b[2 q"], matches.as_slice());
     }
 
     #[test]
