@@ -282,6 +282,13 @@ fn find_ansi_code_exclusive(it: &mut Peekable<CharIndices>) -> Option<(usize, us
                     Some((_, DcsSequence::START)) => {
                         return Some((start, consume_end_exclusive::<DcsSequence>(it, start)));
                     }
+                    // `ESC 0` to `ESC 9` are complete two character escapes, such as save
+                    // cursor (`ESC 7`) and restore cursor (`ESC 8`). Without a `[` the digit
+                    // does not start a parameter list, so the text after it is kept.
+                    Some(&(idx, digit @ '0'..='9')) => {
+                        it.next();
+                        return Some((start, idx + digit.len_utf8()));
+                    }
                     _ => {
                         if let Some(end) = find_dfa_end_exclusive_after_entry(it) {
                             return Some((start, end));
@@ -428,6 +435,7 @@ mod tests {
                 r"(?s)(?:",
                 r"\x1b\].*?(?:\x07|\x9c|\x1b\\|\z)|",
                 r"\x1bP(?:[^\x1b\x9c]|\x1b\x1b|\x1b[^\x1b\\\x9c])*?(?:\x1b?\x9c|\x1b\\|\x1b\z|\z)|",
+                r"\x1b[0-9]|",
                 r"[\x1b\x9b]([()][012AB]|[\[()#;:?]*(?:[0-9]{1,4}(?:[;:][0-9]{0,4})*)?",
                 r"[0-9@-Z`-~=><])",
                 r")",
@@ -538,9 +546,21 @@ mod tests {
 
     #[test]
     fn long_run_of_digits() {
-        let s = "\u{1b}00000";
+        let s = "\u{9b}00000";
         let matches: Vec<_> = Matches::new(s).map(|m| m.as_str()).collect();
         assert_eq!(&[s], matches.as_slice());
+    }
+
+    #[test]
+    fn esc_digit_is_a_two_char_escape() {
+        let matches: Vec<_> = Matches::new("\u{1b}00000").map(|m| m.as_str()).collect();
+        assert_eq!(&["\u{1b}0"], matches.as_slice());
+
+        // Save cursor (DECSC) and restore cursor (DECRC) must not swallow the text after them.
+        let s = "\x1b7abc\x1b8 \x1b7100%\x1b8";
+        assert_eq!(strip_ansi_codes(s).as_ref(), "abc 100%");
+        assert_eq!(crate::measure_text_width(s), 8);
+        assert_eq!(crate::truncate_str(s, 8, "...").as_ref(), s);
     }
 
     #[test]
