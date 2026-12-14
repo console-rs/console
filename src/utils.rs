@@ -914,8 +914,9 @@ pub(crate) fn char_width(c: char) -> usize {
 /// trailing zero-width characters (e.g. combining marks), and a
 /// `U+200D ZERO WIDTH JOINER` keeps the character that follows it in the same
 /// cluster, so joined sequences such as the family emoji are never split
-/// apart. With Unicode widths enabled, a pair of regional indicators also
-/// stays together as a flag.
+/// apart. An emoji modifier (skin tone) also stays with the emoji before it,
+/// although it is a wide character on its own. With Unicode widths enabled, a
+/// pair of regional indicators also stays together as a flag.
 fn cut_index(s: &str, budget: usize) -> usize {
     let mut columns = 0;
     let mut cluster_start = 0;
@@ -926,6 +927,7 @@ fn cut_index(s: &str, budget: usize) -> usize {
         let keeps_cluster = index == cluster_start
             || joins_next
             || char_width(c) == 0
+            || matches!(c, '\u{1f3fb}'..='\u{1f3ff}')
             || (indicator && unpaired_indicator);
         unpaired_indicator = indicator && !unpaired_indicator;
         joins_next = c == '\u{200d}';
@@ -1174,6 +1176,20 @@ mod tests {
         assert_eq!(&truncate_str(flags, 4, ""), "🇮🇳🇯🇵");
         assert_eq!(&truncate_str(flags, 4, "…"), "🇮🇳…");
         assert_eq!(&truncate_str("🇮X", 1, ""), "🇮");
+    }
+
+    #[test]
+    #[cfg(feature = "unicode-width")]
+    fn test_truncate_str_emoji_modifier() {
+        // A skin tone modifier is wide by itself, but it joins the emoji
+        // before it, so the pair measures 2 columns and is cut as one unit.
+        let thumbs = "👍🏽👍🏽X";
+        assert_eq!(measure_text_width(thumbs), 5);
+        assert_eq!(&truncate_str(thumbs, 1, ""), "");
+        assert_eq!(&truncate_str(thumbs, 2, ""), "👍🏽");
+        assert_eq!(&truncate_str(thumbs, 3, ""), "👍🏽");
+        assert_eq!(&truncate_str(thumbs, 4, ""), "👍🏽👍🏽");
+        assert_eq!(&truncate_str(thumbs, 3, "…"), "👍🏽…");
     }
 
     #[test]
