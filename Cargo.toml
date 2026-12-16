@@ -44,7 +44,7 @@ regex = "1.4.2"
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 similar-asserts = "2"
-windows-bindgen = "0.103"
+windows-bindgen = "0.104"
 
 [[example]]
 name = "colors"
