@@ -113,8 +113,10 @@ fn consume_end_exclusive<S: EscSequence>(
     end
 }
 
-fn find_dfa_end_exclusive_after_entry(it: &mut Peekable<CharIndices<'_>>) -> Option<usize> {
-    let mut state = State::S1;
+fn find_dfa_end_exclusive_after_entry(
+    it: &mut Peekable<CharIndices<'_>>,
+    mut state: State,
+) -> Option<usize> {
     let mut maybe_end = None;
 
     loop {
@@ -227,7 +229,19 @@ impl State {
                 | Self::S12 => Self::S12,
                 _ => Self::Trap,
             },
-            '@'..='Z' | '`'..='~' | '=' | '>' | '<' => match self {
+            // '<', '=' and '>' are parameter bytes (0x3c..=0x3f) inside a CSI
+            // sequence, where they mark it as private, e.g. the kitty keyboard
+            // sequences `ESC [ > 1 u` and `ESC [ = 5 ; 1 u` or xterm's
+            // modifyOtherKeys `ESC [ > 4 ; 2 m`. Directly after ESC they are
+            // complete two character escapes instead (`ESC =` and `ESC >`
+            // switch the keypad mode), so they only continue a sequence once
+            // the `[` or other parameter bytes have been seen.
+            '<' | '=' | '>' => match self {
+                Self::S1 | Self::S2 => Self::S11,
+                Self::S4 | Self::S5 | Self::S6 | Self::S7 | Self::S8 | Self::S10 => Self::S4,
+                _ => Self::Trap,
+            },
+            '@'..='Z' | '`'..='~' => match self {
                 Self::S12 if matches!(c, '=' | '>' | '<') => Self::Trap,
                 Self::S1
                 | Self::S12
@@ -307,7 +321,7 @@ fn find_ansi_code_exclusive(it: &mut Peekable<CharIndices>) -> Option<(usize, us
                         return Some((start, idx + digit.len_utf8()));
                     }
                     _ => {
-                        if let Some(end) = find_dfa_end_exclusive_after_entry(it) {
+                        if let Some(end) = find_dfa_end_exclusive_after_entry(it, State::S1) {
                             return Some((start, end));
                         }
                         continue 'outer;
@@ -316,7 +330,10 @@ fn find_ansi_code_exclusive(it: &mut Peekable<CharIndices>) -> Option<(usize, us
             }
             '\u{9b}' => {
                 it.next();
-                if let Some(end) = find_dfa_end_exclusive_after_entry(it) {
+                // A C1 CSI is a CSI sequence without the `[`, so it starts in
+                // the state the `[` would have reached. That keeps a private
+                // parameter byte after it from ending the sequence early.
+                if let Some(end) = find_dfa_end_exclusive_after_entry(it, State::S4) {
                     return Some((start, end));
                 }
                 continue 'outer;
@@ -453,8 +470,11 @@ mod tests {
                 r"\x1b\].*?(?:\x07|\x9c|\x1b\\|\z)|",
                 r"\x1bP(?:[^\x1b\x9c]|\x1b\x1b|\x1b[^\x1b\\\x9c])*?(?:\x1b?\x9c|\x1b\\|\x1b\z|\z)|",
                 r"\x1b[0-9]|",
+                r"(?:\x1b\[|\x9b)[<=>][\[()#;:?]*(?:[0-9]{1,4}(?:[;:][0-9]{0,4})*)?",
+                r"(?:[ -\x22$-'*-/]+[@-Z`-~]|[0-9@-Z`-~])|",
+                r"\x1b[()]?[<=>]|",
                 r"[\x1b\x9b]([()][012AB]|[\[()#;:?]*(?:[0-9]{1,4}(?:[;:][0-9]{0,4})*)?",
-                r"(?:[ -\x22$-'*-/]+[@-Z`-~]|[0-9@-Z`-~=><]))",
+                r"(?:[ -\x22$-'*-/]+[@-Z`-~]|[0-9@-Z`-~]))",
                 r")",
             ))
             .unwrap()
@@ -639,6 +659,24 @@ mod tests {
         assert_eq!(crate::measure_text_width(s), 6);
         let matches: Vec<_> = Matches::new("\x1b[2 q").map(|m| m.as_str()).collect();
         assert_eq!(&["\x1b[2 q"], matches.as_slice());
+    }
+
+    #[test]
+    fn strip_csi_with_private_parameter_bytes() {
+        // The parameter bytes '<', '=' and '>' mark a CSI sequence as private:
+        // xterm's modifyOtherKeys, and the kitty keyboard push, set and pop
+        // sequences. The whole sequence goes, not just up to the marker.
+        let s = "a\x1b[>4;2mb\x1b[=5;1uc\x1b[>1ud\x1b[<ue";
+        assert_eq!(strip_ansi_codes(s).as_ref(), "abcde");
+        assert_eq!(crate::measure_text_width(s), 5);
+
+        // The same sequence introduced by a C1 CSI.
+        assert_eq!(strip_ansi_codes("\u{9b}>4;2mhello").as_ref(), "hello");
+
+        // Directly after ESC, '=' and '>' are complete two character escapes
+        // (keypad application and numeric mode) and must not swallow the text
+        // after them.
+        assert_eq!(strip_ansi_codes("\x1b=abc\x1b>def").as_ref(), "abcdef");
     }
 
     #[test]
