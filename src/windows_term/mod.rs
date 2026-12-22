@@ -559,7 +559,10 @@ pub(crate) fn wants_emoji() -> bool {
     // If WT_SESSION is set, we can assume we're running in the new
     // Windows Terminal.  The correct way to detect this is not available
     // yet.  See https://github.com/microsoft/terminal/issues/1040
-    env::var("WT_SESSION").is_ok()
+    //
+    // The VS Code integrated terminal renders emoji as well and
+    // identifies itself through TERM_PROGRAM.
+    env::var("WT_SESSION").is_ok() || env::var("TERM_PROGRAM").is_ok_and(|v| v == "vscode")
 }
 
 /// Returns true if there is an MSYS tty on the given handle.
