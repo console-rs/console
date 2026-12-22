@@ -556,10 +556,20 @@ fn read_key_event() -> io::Result<KEY_EVENT_RECORD> {
 }
 
 pub(crate) fn wants_emoji() -> bool {
+    wants_emoji_for(
+        env::var("WT_SESSION").ok().as_deref(),
+        env::var("TERM_PROGRAM").ok().as_deref(),
+    )
+}
+
+fn wants_emoji_for(wt_session: Option<&str>, term_program: Option<&str>) -> bool {
     // If WT_SESSION is set, we can assume we're running in the new
     // Windows Terminal.  The correct way to detect this is not available
     // yet.  See https://github.com/microsoft/terminal/issues/1040
-    env::var("WT_SESSION").is_ok()
+    //
+    // The VS Code integrated terminal renders emoji as well and
+    // identifies itself through TERM_PROGRAM.
+    wt_session.is_some() || term_program == Some("vscode")
 }
 
 /// Returns true if there is an MSYS tty on the given handle.
@@ -627,5 +637,23 @@ pub(crate) fn set_title<T: Display>(title: T) {
         .collect();
     unsafe {
         SetConsoleTitleW(buffer.as_ptr());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wants_emoji_for;
+
+    #[test]
+    fn wants_emoji_in_windows_terminal_and_vscode() {
+        assert!(wants_emoji_for(Some("abc"), None));
+        assert!(wants_emoji_for(None, Some("vscode")));
+        assert!(wants_emoji_for(Some("abc"), Some("vscode")));
+    }
+
+    #[test]
+    fn no_emoji_for_other_terminals() {
+        assert!(!wants_emoji_for(None, None));
+        assert!(!wants_emoji_for(None, Some("Apple_Terminal")));
     }
 }
