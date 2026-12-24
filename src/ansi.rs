@@ -28,11 +28,14 @@ impl EscSequence for OscSequence {
     }
 }
 
+/// A string sequence terminated by ST (`ESC \` or U+009C): DCS (`ESC P`),
+/// SOS (`ESC X`), PM (`ESC ^`) or APC (`ESC _`, e.g. the kitty graphics
+/// protocol). Unlike OSC, BEL does not terminate these.
 #[derive(Clone, Copy, Debug)]
-struct DcsSequence;
+struct StringSequence<const START: char>;
 
-impl EscSequence for DcsSequence {
-    const START: char = 'P';
+impl<const START: char> EscSequence for StringSequence<START> {
+    const START: char = START;
 
     fn on_escape(next: Option<char>) -> EscAction {
         match next {
@@ -296,8 +299,29 @@ fn find_ansi_code_exclusive(it: &mut Peekable<CharIndices>) -> Option<(usize, us
                     Some((_, OscSequence::START)) => {
                         return Some((start, consume_end_exclusive::<OscSequence>(it, start)));
                     }
-                    Some((_, DcsSequence::START)) => {
-                        return Some((start, consume_end_exclusive::<DcsSequence>(it, start)));
+                    Some((_, 'P')) => {
+                        return Some((
+                            start,
+                            consume_end_exclusive::<StringSequence<'P'>>(it, start),
+                        ));
+                    }
+                    Some((_, 'X')) => {
+                        return Some((
+                            start,
+                            consume_end_exclusive::<StringSequence<'X'>>(it, start),
+                        ));
+                    }
+                    Some((_, '^')) => {
+                        return Some((
+                            start,
+                            consume_end_exclusive::<StringSequence<'^'>>(it, start),
+                        ));
+                    }
+                    Some((_, '_')) => {
+                        return Some((
+                            start,
+                            consume_end_exclusive::<StringSequence<'_'>>(it, start),
+                        ));
                     }
                     // `ESC 0` to `ESC 9` are complete two character escapes, such as save
                     // cursor (`ESC 7`) and restore cursor (`ESC 8`). Without a `[` the digit
@@ -442,8 +466,8 @@ mod tests {
     use regex::Regex;
     use std::sync::OnceLock;
 
-    // Keep the handwritten parser aligned with this reference regex, including OSC sequences and
-    // DCS passthrough sequences used by tmux.
+    // Keep the handwritten parser aligned with this reference regex, including OSC sequences, DCS passthrough sequences used by tmux,
+    // and the other ST-terminated string sequences (SOS, PM, APC).
     fn strip_ansi_re() -> &'static Regex {
         static RE: OnceLock<Regex> = OnceLock::new();
 
@@ -451,7 +475,7 @@ mod tests {
             Regex::new(concat!(
                 r"(?s)(?:",
                 r"\x1b\].*?(?:\x07|\x9c|\x1b\\|\z)|",
-                r"\x1bP(?:[^\x1b\x9c]|\x1b\x1b|\x1b[^\x1b\\\x9c])*?(?:\x1b?\x9c|\x1b\\|\x1b\z|\z)|",
+                r"\x1b[PX^_](?:[^\x1b\x9c]|\x1b\x1b|\x1b[^\x1b\\\x9c])*?(?:\x1b?\x9c|\x1b\\|\x1b\z|\z)|",
                 r"\x1b[0-9]|",
                 r"[\x1b\x9b]([()][012AB]|[\[()#;:?]*(?:[0-9]{1,4}(?:[;:][0-9]{0,4})*)?",
                 r"(?:[ -\x22$-'*-/]+[@-Z`-~]|[0-9@-Z`-~=><]))",
@@ -611,6 +635,27 @@ mod tests {
             strip_ansi_codes(&format!("{open}hello{close}")).as_ref(),
             "hello"
         );
+    }
+
+    #[test]
+    fn strip_sos_pm_and_apc_string_sequences() {
+        // APC carries the kitty graphics protocol; SOS and PM are the other
+        // ST-terminated string sequences. None of their payloads is text, so
+        // stripping and measuring must skip them like DCS.
+        for s in [
+            "\x1b_Gi=31,s=1;abcd\x1b\\hello",
+            "\x1bXsos payload\x1b\\hello",
+            "\x1b^pm payload\x1b\\hello",
+            // ST as U+009C, and an unterminated sequence running to the end.
+            "\x1b_Gi=31;abcd\u{9c}hello",
+            "hello\x1b_Gi=31;abcd",
+        ] {
+            assert_eq!(strip_ansi_codes(s).as_ref(), "hello", "{s:?}");
+            assert_eq!(crate::measure_text_width(s), 5, "{s:?}");
+        }
+        // BEL terminates OSC, but not APC: it is part of the payload here.
+        let s = "\x1b_Gi=31;ab\x07cd\x1b\\hello";
+        assert_eq!(strip_ansi_codes(s).as_ref(), "hello");
     }
 
     #[test]
