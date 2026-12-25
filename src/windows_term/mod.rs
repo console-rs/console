@@ -265,18 +265,33 @@ pub(crate) fn clear_line(out: &Term) -> io::Result<()> {
     }
     if let Some((hand, csbi)) = get_console_screen_buffer_info(out.as_raw_handle()) {
         unsafe {
-            let width = csbi.srWindow.Right - csbi.srWindow.Left;
+            let width = window_width(&csbi);
             let pos = COORD {
                 X: 0,
                 Y: csbi.dwCursorPosition.Y,
             };
             let mut written = 0;
-            FillConsoleOutputCharacterA(hand, b' ' as i8, width as u32, pos, &mut written);
-            FillConsoleOutputAttribute(hand, csbi.wAttributes, width as u32, pos, &mut written);
+            FillConsoleOutputCharacterA(hand, b' ' as i8, width, pos, &mut written);
+            FillConsoleOutputAttribute(hand, csbi.wAttributes, width, pos, &mut written);
             SetConsoleCursorPosition(hand, pos);
         }
     }
     Ok(())
+}
+
+/// Number of columns visible in the console window.
+fn window_width(csbi: &CONSOLE_SCREEN_BUFFER_INFO) -> u32 {
+    (csbi.srWindow.Right - csbi.srWindow.Left + 1) as u32
+}
+
+/// Number of cells from the start of the cursor line to the bottom of the window.
+fn cells_to_end_of_screen(csbi: &CONSOLE_SCREEN_BUFFER_INFO) -> u32 {
+    let mut rows = csbi.srWindow.Bottom - csbi.dwCursorPosition.Y + 1;
+    if rows <= 0 {
+        // The window is scrolled above the cursor: clear a window's height from the cursor.
+        rows = csbi.srWindow.Bottom - csbi.srWindow.Top + 1;
+    }
+    csbi.dwSize.X as u32 * rows as u32
 }
 
 pub(crate) fn clear_chars(out: &Term, n: usize) -> io::Result<()> {
@@ -322,8 +337,7 @@ pub(crate) fn clear_to_end_of_screen(out: &Term) -> io::Result<()> {
     }
     if let Some((hand, csbi)) = get_console_screen_buffer_info(out.as_raw_handle()) {
         unsafe {
-            let bottom = csbi.srWindow.Right as u32 * csbi.srWindow.Bottom as u32;
-            let cells = bottom - (csbi.dwCursorPosition.X as u32 * csbi.dwCursorPosition.Y as u32); // as u32, or else this causes stack overflows.
+            let cells = cells_to_end_of_screen(&csbi);
             let pos = COORD {
                 X: 0,
                 Y: csbi.dwCursorPosition.Y,
@@ -627,5 +641,34 @@ pub(crate) fn set_title<T: Display>(title: T) {
         .collect();
     unsafe {
         SetConsoleTitleW(buffer.as_ptr());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A 120x30 window at the top of a 120x9001 buffer.
+    fn csbi(x: i16, y: i16) -> CONSOLE_SCREEN_BUFFER_INFO {
+        let mut csbi: CONSOLE_SCREEN_BUFFER_INFO = unsafe { mem::zeroed() };
+        csbi.dwSize = COORD { X: 120, Y: 9001 };
+        csbi.dwCursorPosition = COORD { X: x, Y: y };
+        csbi.srWindow.Right = 119;
+        csbi.srWindow.Bottom = 29;
+        csbi
+    }
+
+    #[test]
+    fn window_width_includes_last_column() {
+        assert_eq!(window_width(&csbi(0, 0)), 120);
+    }
+
+    #[test]
+    fn cells_to_end_of_screen_covers_whole_rows() {
+        assert_eq!(cells_to_end_of_screen(&csbi(0, 0)), 30 * 120);
+        assert_eq!(cells_to_end_of_screen(&csbi(119, 28)), 2 * 120);
+        assert_eq!(cells_to_end_of_screen(&csbi(119, 29)), 120);
+        // the user scrolled the window above the cursor
+        assert_eq!(cells_to_end_of_screen(&csbi(5, 100)), 30 * 120);
     }
 }
