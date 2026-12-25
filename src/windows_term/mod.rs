@@ -286,8 +286,12 @@ fn window_width(csbi: &CONSOLE_SCREEN_BUFFER_INFO) -> u32 {
 
 /// Number of cells from the start of the cursor line to the bottom of the window.
 fn cells_to_end_of_screen(csbi: &CONSOLE_SCREEN_BUFFER_INFO) -> u32 {
-    let rows = (csbi.srWindow.Bottom - csbi.dwCursorPosition.Y).max(0) as u32 + 1;
-    csbi.dwSize.X as u32 * rows
+    let mut rows = csbi.srWindow.Bottom - csbi.dwCursorPosition.Y + 1;
+    if rows <= 0 {
+        // The window is scrolled above the cursor: clear a window's height from the cursor.
+        rows = csbi.srWindow.Bottom - csbi.srWindow.Top + 1;
+    }
+    csbi.dwSize.X as u32 * rows as u32
 }
 
 pub(crate) fn clear_chars(out: &Term, n: usize) -> io::Result<()> {
@@ -665,6 +669,6 @@ mod tests {
         assert_eq!(cells_to_end_of_screen(&csbi(119, 28)), 2 * 120);
         assert_eq!(cells_to_end_of_screen(&csbi(119, 29)), 120);
         // the user scrolled the window above the cursor
-        assert_eq!(cells_to_end_of_screen(&csbi(5, 100)), 120);
+        assert_eq!(cells_to_end_of_screen(&csbi(5, 100)), 30 * 120);
     }
 }
