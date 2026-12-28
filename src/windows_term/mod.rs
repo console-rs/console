@@ -156,15 +156,30 @@ unsafe fn console_on_any(fds: &[DWORD]) -> bool {
 }
 
 pub(crate) fn terminal_size(out: &Term) -> Option<(u16, u16)> {
-    use self::bindings::SMALL_RECT;
+    let handle = out.as_raw_handle();
 
     // convert between bindings::HANDLE and std::os::windows::raw::HANDLE
-    let handle = out.as_raw_handle();
     let hand = handle as HANDLE;
-
-    if hand == INVALID_HANDLE_VALUE {
-        return None;
+    if hand != INVALID_HANDLE_VALUE {
+        if let Some(size) = console_size(hand) {
+            return Some(size);
+        }
     }
+
+    // The standard handles may be redirected (for example, by a tool that
+    // captures a child process's output), while the process is still attached
+    // to a console. Fall back to the console's active screen buffer so that
+    // the size can still be determined in that case.
+    let conout = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("CONOUT$")
+        .ok()?;
+    console_size(conout.as_raw_handle() as HANDLE)
+}
+
+fn console_size(hand: HANDLE) -> Option<(u16, u16)> {
+    use self::bindings::SMALL_RECT;
 
     let zc = COORD { X: 0, Y: 0 };
     let mut csbi = CONSOLE_SCREEN_BUFFER_INFO {
