@@ -31,6 +31,23 @@
 //! # Ok(()) } test().unwrap();
 //! ```
 //!
+//! # Centering a Line
+//!
+//! `Term::size()` returns the number of rows and columns.  Pass the column
+//! count to `pad_str` with `Alignment::Center`.  Passing `None` keeps the text
+//! intact if it is wider than the terminal.
+//!
+//! ```
+//! use console::{Alignment, Term, pad_str};
+//!
+//! fn main() -> std::io::Result<()> {
+//!     let term = Term::stdout();
+//!     let (_, columns) = term.size();
+//!     let line = pad_str("Ready", usize::from(columns), Alignment::Center, None);
+//!     term.write_line(&line)
+//! }
+//! ```
+//!
 //! # Colors and Styles
 //!
 //! `console` automatically detects when to use colors based on the tty flag.  It also
