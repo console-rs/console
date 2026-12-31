@@ -63,6 +63,54 @@ impl EscSequence for DcsSequence {
     }
 }
 
+// APC, PM and SOS are string sequences like DCS: everything up to the
+// string terminator (ST) is payload, not printable text. APC carries e.g.
+// kitty graphics data.
+#[derive(Clone, Copy, Debug)]
+struct ApcSequence;
+
+impl EscSequence for ApcSequence {
+    const START: char = '_';
+
+    fn on_escape(next: Option<char>) -> EscAction {
+        DcsSequence::on_escape(next)
+    }
+
+    fn on_char(c: char) -> EscAction {
+        DcsSequence::on_char(c)
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct PmSequence;
+
+impl EscSequence for PmSequence {
+    const START: char = '^';
+
+    fn on_escape(next: Option<char>) -> EscAction {
+        DcsSequence::on_escape(next)
+    }
+
+    fn on_char(c: char) -> EscAction {
+        DcsSequence::on_char(c)
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct SosSequence;
+
+impl EscSequence for SosSequence {
+    const START: char = 'X';
+
+    fn on_escape(next: Option<char>) -> EscAction {
+        DcsSequence::on_escape(next)
+    }
+
+    fn on_char(c: char) -> EscAction {
+        DcsSequence::on_char(c)
+    }
+}
+
 trait EscSequence {
     fn on_escape(next: Option<char>) -> EscAction;
     fn on_char(c: char) -> EscAction;
@@ -299,6 +347,15 @@ fn find_ansi_code_exclusive(it: &mut Peekable<CharIndices>) -> Option<(usize, us
                     Some((_, DcsSequence::START)) => {
                         return Some((start, consume_end_exclusive::<DcsSequence>(it, start)));
                     }
+                    Some((_, ApcSequence::START)) => {
+                        return Some((start, consume_end_exclusive::<ApcSequence>(it, start)));
+                    }
+                    Some((_, PmSequence::START)) => {
+                        return Some((start, consume_end_exclusive::<PmSequence>(it, start)));
+                    }
+                    Some((_, SosSequence::START)) => {
+                        return Some((start, consume_end_exclusive::<SosSequence>(it, start)));
+                    }
                     // `ESC 0` to `ESC 9` are complete two character escapes, such as save
                     // cursor (`ESC 7`) and restore cursor (`ESC 8`). Without a `[` the digit
                     // does not start a parameter list, so the text after it is kept.
@@ -452,6 +509,7 @@ mod tests {
                 r"(?s)(?:",
                 r"\x1b\].*?(?:\x07|\x9c|\x1b\\|\z)|",
                 r"\x1bP(?:[^\x1b\x9c]|\x1b\x1b|\x1b[^\x1b\\\x9c])*?(?:\x1b?\x9c|\x1b\\|\x1b\z|\z)|",
+                r"\x1b[_^X](?:[^\x1b\x9c]|\x1b\x1b|\x1b[^\x1b\\\x9c])*?(?:\x1b?\x9c|\x1b\\|\x1b\z|\z)|",
                 r"\x1b[0-9]|",
                 r"[\x1b\x9b]([()][012AB]|[\[()#;:?]*(?:[0-9]{1,4}(?:[;:][0-9]{0,4})*)?",
                 r"(?:[ -\x22$-'*-/]+[@-Z`-~]|[0-9@-Z`-~=><]))",
@@ -611,6 +669,21 @@ mod tests {
             strip_ansi_codes(&format!("{open}hello{close}")).as_ref(),
             "hello"
         );
+    }
+
+    #[test]
+    fn strip_apc_pm_and_sos_string_sequences() {
+        // APC (kitty graphics), PM and SOS carry a payload up to ST; the
+        // payload is not printable text and must not count towards the width.
+        let s = "\x1b_Gi=1;abc\x1b\\hello";
+        assert_eq!(strip_ansi_codes(s).as_ref(), "hello");
+        assert_eq!(crate::measure_text_width(s), 5);
+        assert_eq!(
+            strip_ansi_codes("\x1b^pm\x1b\\hi\x1bXsos\x1b\\!").as_ref(),
+            "hi!"
+        );
+        // An unterminated string sequence runs to the end, like OSC and DCS.
+        assert_eq!(strip_ansi_codes("a\x1b_Gi=1;abc").as_ref(), "a");
     }
 
     #[test]
