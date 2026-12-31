@@ -312,11 +312,24 @@ impl Style {
 
     /// Creates a style from a dotted string.
     ///
-    /// Effectively the string is split at each dot and then the
-    /// terms in between are applied.  For instance `red.on_blue` will
-    /// create a string that is red on blue background. `9.on_12` is
-    /// the same, but using 256 color numbers. Unknown terms are
-    /// ignored.
+    /// Separate colors and attributes with dots. Unknown terms are ignored.
+    ///
+    /// - Colors can be names (`black`, `red`, `green`, `yellow`, `blue`, `magenta`,
+    ///   `cyan`, `white`), palette indices (`0` to `255`), or RGB values (`#RRGGBB`).
+    /// - Prefix a color with `on_` for the background, as in `red.on_blue`,
+    ///   `9.on_12`, or `#ffffff.on_#003366`. For named colors, use `bright`
+    ///   for the foreground and `on_bright` for the background.
+    /// - Attributes include `bold`, `dim`, `italic`, `underlined`, `blink`,
+    ///   `blink_fast`, `reverse`, `hidden`, and `strikethrough`.
+    ///
+    /// ```rust
+    /// use console::Style;
+    ///
+    /// assert_eq!(
+    ///     Style::from_dotted_str("bold.blink.green.on_red"),
+    ///     Style::new().bold().blink().green().on_red(),
+    /// );
+    /// ```
     pub fn from_dotted_str(s: &str) -> Self {
         let mut rv = Self::new();
         for part in s.split('.') {
