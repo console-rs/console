@@ -1047,13 +1047,20 @@ pub fn pad_str_with<'a>(
     truncate: Option<&str>,
     pad: char,
 ) -> Cow<'a, str> {
-    let cols = measure_text_width(s);
+    let mut s = Cow::Borrowed(s);
+    let mut cols = measure_text_width(&s);
+
+    if cols > width {
+        if let Some(tail) = truncate {
+            // The result can be narrower than `width` if a wide character
+            // does not fit, so it still goes through padding.
+            s = Cow::Owned(truncate_str(&s, width, tail).into_owned());
+            cols = measure_text_width(&s);
+        }
+    }
 
     if cols >= width {
-        return match truncate {
-            None => Cow::Borrowed(s),
-            Some(tail) => truncate_str(s, width, tail),
-        };
+        return s;
     }
 
     let diff = (width - cols) / Ord::max(char_width(pad), 1);
@@ -1068,7 +1075,7 @@ pub fn pad_str_with<'a>(
     for _ in 0..left_pad {
         rv.push(pad);
     }
-    rv.push_str(s);
+    rv.push_str(&s);
     for _ in 0..right_pad {
         rv.push(pad);
     }
@@ -1110,6 +1117,19 @@ mod tests {
                 (false, true) => 14,  // full string
                 (false, false) => 13, // full string, no unicode-aware width
             }
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "unicode-width")]
+    fn test_pad_str_truncated_wide_char() {
+        // A wide character that does not fit leaves a column to pad.
+        assert_eq!(pad_str("中中", 3, Alignment::Left, Some("")), "中 ");
+        assert_eq!(pad_str("中中", 3, Alignment::Right, Some("")), " 中");
+        assert_eq!(pad_str("中", 1, Alignment::Center, Some("")), " ");
+        assert_eq!(
+            pad_str_with("a中b", 2, Alignment::Left, Some(""), '.'),
+            "a."
         );
     }
 
