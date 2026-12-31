@@ -326,9 +326,8 @@ impl Term {
         // use a guard in order to prevent races with other calls to read_line_initial_text
         let _guard = self.inner.prompt_guard.lock().unwrap();
 
-        self.write_str(initial)?;
-
         fn read_line_internal(slf: &Term, initial: &str) -> io::Result<String> {
+            slf.write_str(initial)?;
             let mut chars: Vec<char> = initial.chars().collect();
             let prefix_len = chars.len();
 
@@ -682,3 +681,55 @@ pub(crate) use crate::unix_term::*;
 pub(crate) use crate::wasm_term::*;
 #[cfg(windows)]
 pub(crate) use crate::windows_term::*;
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::fs::File;
+
+    #[derive(Debug)]
+    struct FailFirstWrite {
+        fd: File,
+        output: Arc<Mutex<Vec<u8>>>,
+        failed: bool,
+    }
+
+    impl AsRawFd for FailFirstWrite {
+        fn as_raw_fd(&self) -> RawFd {
+            self.fd.as_raw_fd()
+        }
+    }
+
+    impl Write for FailFirstWrite {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            if !self.failed {
+                self.failed = true;
+                return Err(io::Error::new(io::ErrorKind::BrokenPipe, "write failed"));
+            }
+            self.output.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn failed_initial_prompt_does_not_leak_into_later_output() {
+        let output = Arc::new(Mutex::new(Vec::new()));
+        let mut term = Term::read_write_pair(
+            File::open("/dev/null").unwrap(),
+            FailFirstWrite {
+                fd: File::open("/dev/null").unwrap(),
+                output: output.clone(),
+                failed: false,
+            },
+        );
+        term.is_tty = true;
+        let err = term.read_line_initial_text("prompt> ").unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::BrokenPipe);
+        term.write_line("after error").unwrap();
+        assert_eq!(*output.lock().unwrap(), b"after error\n");
+    }
+}
