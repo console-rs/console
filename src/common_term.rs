@@ -71,7 +71,7 @@ pub(crate) fn clear_screen(out: &Term) -> io::Result<()> {
 
 #[inline]
 pub(crate) fn clear_to_end_of_screen(out: &Term) -> io::Result<()> {
-    out.write_str("\r\x1b[0J")
+    out.write_str("\x1b[0J")
 }
 
 #[inline]
