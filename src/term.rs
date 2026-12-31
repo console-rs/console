@@ -682,3 +682,19 @@ pub(crate) use crate::unix_term::*;
 pub(crate) use crate::wasm_term::*;
 #[cfg(windows)]
 pub(crate) use crate::windows_term::*;
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clear_to_end_of_screen_keeps_cursor_position() {
+        let term = Term::buffered_stdout();
+        term.clear_to_end_of_screen().unwrap();
+        let buffer = term.inner.buffer.as_ref().unwrap().lock().unwrap();
+        // ESC[0J clears from the cursor to the end of the screen; a leading
+        // carriage return would first move the cursor to column 0 and erase
+        // the part of the current line before it as well.
+        assert_eq!(&*buffer, b"\x1b[0J");
+    }
+}
