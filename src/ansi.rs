@@ -196,7 +196,6 @@ enum State {
     S6,
     S7,
     S8,
-    S9,
     S10,
     S11,
     S12,
@@ -207,7 +206,7 @@ impl State {
     fn is_final(&self) -> bool {
         #[allow(clippy::match_like_matches_macro)]
         match self {
-            Self::S3 | Self::S5 | Self::S6 | Self::S7 | Self::S8 | Self::S9 | Self::S11 => true,
+            Self::S3 | Self::S5 | Self::S6 | Self::S7 | Self::S8 | Self::S11 => true,
             _ => false,
         }
     }
@@ -246,8 +245,7 @@ impl State {
                 Self::S2 => Self::S3,
                 Self::S5 => Self::S6,
                 Self::S6 => Self::S7,
-                Self::S7 => Self::S8,
-                Self::S8 => Self::S9,
+                Self::S7 | Self::S8 => Self::S8,
                 Self::S10 => Self::S5,
                 _ => Self::Trap,
             },
@@ -256,8 +254,7 @@ impl State {
                 Self::S2 => Self::S5,
                 Self::S5 => Self::S6,
                 Self::S6 => Self::S7,
-                Self::S7 => Self::S8,
-                Self::S8 => Self::S9,
+                Self::S7 | Self::S8 => Self::S8,
                 Self::S10 => Self::S5,
                 _ => Self::Trap,
             },
@@ -511,7 +508,7 @@ mod tests {
                 r"\x1bP(?:[^\x1b\x9c]|\x1b\x1b|\x1b[^\x1b\\\x9c])*?(?:\x1b?\x9c|\x1b\\|\x1b\z|\z)|",
                 r"\x1b[_^X](?:[^\x1b\x9c]|\x1b\x1b|\x1b[^\x1b\\\x9c])*?(?:\x1b?\x9c|\x1b\\|\x1b\z|\z)|",
                 r"\x1b[0-9]|",
-                r"[\x1b\x9b]([()][012AB]|[\[()#;:?]*(?:[0-9]{1,4}(?:[;:][0-9]{0,4})*)?",
+                r"[\x1b\x9b]([()][012AB]|[\[()#;:?]*(?:[0-9]+(?:[;:][0-9]*)*)?",
                 r"(?:[ -\x22$-'*-/]+[@-Z`-~]|[0-9@-Z`-~=><]))",
                 r")",
             ))
@@ -700,6 +697,17 @@ mod tests {
         let s = "a\x1b[sb\x1b[uc\x1b[5Sd\x1b[2Xe\x1b[1;5~f";
         assert_eq!(strip_ansi_codes(s).as_ref(), "abcdef");
         assert_eq!(crate::measure_text_width(s), 6);
+    }
+
+    #[test]
+    fn strip_csi_with_long_parameters() {
+        // A parameter can have any number of digits. Programs move the cursor far past the edge
+        // to measure the terminal.
+        let s = "a\x1b[99999;99999Hb\x1b[?12345hc\u{9b}1;00000031md";
+        assert_eq!(strip_ansi_codes(s).as_ref(), "abcd");
+        assert_eq!(crate::measure_text_width(s), 4);
+        let matches: Vec<_> = Matches::new("\x1b[99999C").map(|m| m.as_str()).collect();
+        assert_eq!(&["\x1b[99999C"], matches.as_slice());
     }
 
     #[test]
